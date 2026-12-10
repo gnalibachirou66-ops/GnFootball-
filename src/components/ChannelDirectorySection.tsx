@@ -430,7 +430,7 @@ export const ChannelDirectorySection: React.FC<ChannelDirectorySectionProps> = (
                             {ch.quality}
                           </td>
                           <td className="hidden xl:table-cell px-3 py-3 text-xs text-slate-400 whitespace-nowrap">
-                            {ch.proxyRequired ? 'Region Relay' : 'Direct HLS'}
+                            Direct HLS
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center justify-end gap-1.5">

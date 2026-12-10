@@ -14,7 +14,6 @@ import {
   VolumeX,
   ArrowLeft,
   Radio,
-  Globe,
   Star,
   Scan,
 } from 'lucide-react';
@@ -65,8 +64,6 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
   const [activeHeight, setActiveHeight] = useState<number | null>(null);
   const [audioTracks, setAudioTracks] = useState<{ id: number; name: string }[]>([]);
   const [currentAudioTrack, setCurrentAudioTrack] = useState<number>(0);
-  const [useProxyFallback, setUseProxyFallback] = useState(false);
-  const [forceRelay, setForceRelay] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [highlightReplayNonce, setHighlightReplayNonce] = useState(0);
   const [behindLiveSeconds, setBehindLiveSeconds] = useState(0);
@@ -123,8 +120,6 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
 
   // Reset per-channel state
   useEffect(() => {
-    setUseProxyFallback(false);
-    setForceRelay(false);
     setErrorMsg(null);
     setIsBuffering(true);
     setLevels([]);
@@ -152,10 +147,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     const video = videoRef.current;
     if (!video) return;
 
-    const shouldProxy = channel.proxyRequired || useProxyFallback || forceRelay;
-    const sourceUrl = shouldProxy
-      ? `/api/hls-proxy?url=${encodeURIComponent(channel.streamUrl)}`
-      : channel.streamUrl;
+    const sourceUrl = channel.streamUrl;
 
     setIsBuffering(true);
     setErrorMsg(null);
@@ -215,16 +207,12 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !shouldProxy) {
-            setUseProxyFallback(true);
-            return;
-          }
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
             return;
           }
           setIsBuffering(false);
-          setErrorMsg('Stream temporarily unavailable. Try switching channels, enabling Region Relay, or reloading.');
+          setErrorMsg('Stream temporarily unavailable or blocked in this browser. Try switching channels or reloading.');
         }
       });
 
@@ -243,12 +231,8 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
           .catch(() => setIsPlaying(false));
       };
       const onErr = () => {
-        if (!shouldProxy) {
-          setUseProxyFallback(true);
-        } else {
-          setIsBuffering(false);
-          setErrorMsg('Stream temporarily unavailable.');
-        }
+        setIsBuffering(false);
+        setErrorMsg('Stream temporarily unavailable.');
       };
       video.addEventListener('loadedmetadata', onLoaded);
       video.addEventListener('error', onErr);
@@ -260,7 +244,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
       setIsBuffering(false);
       setErrorMsg('HLS video playback is not supported in this browser.');
     }
-  }, [channel, activeHighlight, useProxyFallback, forceRelay, reloadNonce]);
+  }, [channel, activeHighlight, reloadNonce]);
 
   // Track behind-live buffer & PiP state
   useEffect(() => {
@@ -566,7 +550,6 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     );
   }
 
-  const isRelayed = Boolean(channel?.proxyRequired || useProxyFallback || forceRelay);
   const showBar = controlsVisible || !isPlaying || isBuffering || Boolean(errorMsg);
 
   return (
@@ -750,16 +733,6 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
                 <RefreshCw className="h-4 w-4" />
                 <span>Watch Again</span>
               </button>
-              {!isRelayed && (
-                <button
-                  type="button"
-                  onClick={() => setForceRelay(true)}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/15 bg-[#121824] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1B2436] cursor-pointer"
-                >
-                  <Globe className="h-4 w-4" />
-                  <span>Try Region Relay</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={onNextChannel}
@@ -901,19 +874,6 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
             >
               <Scan className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               <span className="hidden sm:inline">{screenFit === 'cover' ? 'Fill' : 'Fit'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setForceRelay((r) => !r)}
-              aria-label="Toggle region relay"
-              title={isRelayed ? 'Region Relay active' : 'Switch to Region Relay'}
-              className={`flex h-10 items-center gap-1.5 rounded-lg px-2 sm:px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                isRelayed ? 'text-emerald-400 hover:bg-white/10' : 'text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              <Globe className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-              <span className="hidden sm:inline">{isRelayed ? 'Relay' : 'Direct'}</span>
             </button>
 
             {canPip && (

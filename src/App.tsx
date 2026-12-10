@@ -8,6 +8,14 @@ import { MatchListSection } from './components/MatchListSection';
 import { MatchCenterPanel } from './components/MatchCenterPanel';
 import { HighlightsSection } from './components/HighlightsSection';
 import { StandingsSection } from './components/StandingsSection';
+import { STATIC_FREE_CHANNELS } from './data/channels';
+import {
+  fetchFootballNews,
+  fetchLeagueStandings,
+  fetchLiveMatches,
+  fetchMatchCenter,
+  fetchVideoHighlights,
+} from './services/footballApi';
 import type {
   FootballMatch,
   LeagueOption,
@@ -60,7 +68,7 @@ export default function App() {
   const [theaterMode, setTheaterMode] = useState(false);
 
   // Channels & Player State
-  const [baseChannels, setBaseChannels] = useState<LiveChannel[]>([]);
+  const [baseChannels] = useState<LiveChannel[]>(STATIC_FREE_CHANNELS);
   const [customChannels, setCustomChannels] = useState<LiveChannel[]>(() => {
     try {
       const saved = localStorage.getItem(CUSTOM_CHANNELS_STORAGE_KEY);
@@ -74,9 +82,9 @@ export default function App() {
   );
   const [activeChannelId, setActiveChannelId] = useState<string | null>(() => {
     try {
-      return localStorage.getItem(LAST_CHANNEL_STORAGE_KEY);
+      return localStorage.getItem(LAST_CHANNEL_STORAGE_KEY) || STATIC_FREE_CHANNELS[0]?.id || null;
     } catch {
-      return null;
+      return STATIC_FREE_CHANNELS[0]?.id || null;
     }
   });
   const [activeHighlight, setActiveHighlight] = useState<VideoHighlight | null>(null);
@@ -130,25 +138,6 @@ export default function App() {
   const [standingsLoading, setStandingsLoading] = useState<boolean>(true);
   const [standingsError, setStandingsError] = useState<string | null>(null);
 
-  // Load Live Channels
-  useEffect(() => {
-    let active = true;
-    fetch('/api/channels')
-      .then((r) => r.json())
-      .then((data) => {
-        if (!active) return;
-        const list: LiveChannel[] = Array.isArray(data?.channels) ? data.channels : [];
-        setBaseChannels(list);
-        if (list.length > 0) {
-          setActiveChannelId((prev) => prev || list[0].id);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
   // Load Matches
   const fetchMatches = useCallback(
     async (silent = false) => {
@@ -158,12 +147,8 @@ export default function App() {
       }
       try {
         const dateStr = formatEspnDate(selectedDateOffset);
-        const res = await fetch(
-          `/api/matches?league=${encodeURIComponent(selectedLeague)}&dates=${dateStr}`
-        );
-        if (!res.ok) throw new Error('Unable to load matches.');
-        const data = await res.json();
-        setMatches(Array.isArray(data?.matches) ? data.matches : []);
+        const list = await fetchLiveMatches(selectedLeague, dateStr);
+        setMatches(list);
         setMatchesError(null);
       } catch {
         if (!silent) {
@@ -193,11 +178,7 @@ export default function App() {
       setMatchDetailError(null);
     }
     try {
-      const res = await fetch(
-        `/api/match/${match.id}?league=${encodeURIComponent(match.leagueSlug || 'all')}`
-      );
-      if (!res.ok) throw new Error('Match center unavailable.');
-      const data: MatchCenterDetail = await res.json();
+      const data = await fetchMatchCenter(match.id, match.leagueSlug || 'all');
       setMatchDetail(data);
     } catch {
       if (!silent) {
@@ -230,14 +211,10 @@ export default function App() {
   useEffect(() => {
     let active = true;
     setHighlightsLoading(true);
-    fetch('/api/highlights')
-      .then((r) => {
-        if (!r.ok) throw new Error('Highlights unavailable');
-        return r.json();
-      })
-      .then((data) => {
+    fetchVideoHighlights()
+      .then((list) => {
         if (!active) return;
-        setHighlights(Array.isArray(data?.highlights) ? data.highlights : []);
+        setHighlights(list);
         setHighlightsError(null);
       })
       .catch(() => {
@@ -249,11 +226,10 @@ export default function App() {
       });
 
     setArticlesLoading(true);
-    fetch('/api/news')
-      .then((r) => (r.ok ? r.json() : { articles: [] }))
-      .then((data) => {
+    fetchFootballNews()
+      .then((list) => {
         if (!active) return;
-        setArticles(Array.isArray(data?.articles) ? data.articles : []);
+        setArticles(list);
       })
       .catch(() => {})
       .finally(() => {
@@ -270,15 +246,11 @@ export default function App() {
     let active = true;
     setStandingsLoading(true);
     setStandingsError(null);
-    fetch(`/api/standings/${encodeURIComponent(standingsLeague)}`)
-      .then((r) => {
-        if (!r.ok) throw new Error('Standings unavailable');
-        return r.json();
-      })
+    fetchLeagueStandings(standingsLeague)
       .then((data) => {
         if (!active) return;
-        setStandings(Array.isArray(data?.entries) ? data.entries : []);
-        setStandingsLeagueName(data?.leagueName || 'League Standings');
+        setStandings(data.entries);
+        setStandingsLeagueName(data.leagueName || 'League Standings');
       })
       .catch(() => {
         if (!active) return;
@@ -340,7 +312,7 @@ export default function App() {
       quality: 'HLS',
       description: 'Custom added live M3U8 stream.',
       streamUrl: url,
-      proxyRequired: true,
+      proxyRequired: false,
       accentLabel: 'Custom M3U8',
     };
     const updated = [...customChannels, newCh];
