@@ -1,0 +1,6 @@
+{
+  "name": "Touchline Live Football",
+  "description": "Live football streaming channels, real-time match scores, tactical match center, video highlights, and league standings powered by free public football APIs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
